@@ -1,115 +1,92 @@
 # Quant Research System
 
-Quantitative trading system for BTC/USDT 1H using Machine Learning with walk-forward validation. Built with production-grade architecture.
+An end-to-end Python and SQL research platform for evaluating machine learning strategies on financial time-series data. It integrates incremental market-data ingestion, a versioned analytical dataset, walk-forward model validation, and event-driven backtesting with transaction costs.
 
-## System Overview
+**Python · DuckDB · Parquet · scikit-learn · XGBoost · Backtrader · pytest**
 
-The system consists of three independent pipelines:
+## Project at a glance
 
-1. **Data Pipeline** — Ingestion → Silver → Gold (Medallion architecture)
-2. **Research Pipeline** — Walk-forward validation → Model comparison → Robustness → Candidate selection
-3. **Backtest Pipeline** — ML strategy → EMA baseline → Buy & Hold → Metrics → Equity comparison
+| v1 research dataset and evaluation | Result |
+| --- | ---: |
+| BTC/USDT hourly observations, Jan 2019–Mar 2026 | 62,780 |
+| Duplicate observations | 0 |
+| Missing observations | <0.1% |
+| Out-of-sample walk-forward windows | 10 |
+| Models compared | 3 |
+| Robustness configurations evaluated | 24 |
 
-### Architecture
+The historical dataset audit is documented in [Data Freeze](docs/data_freeze_v1.md). The research and backtesting results are included in the repository for inspection without rebuilding the dataset.
 
-Binance API → Raw (Bronze) → Silver (DuckDB) → Gold (Parquet)
-↓
-Research Pipeline (XGBoost, RF, Logistic)
-↓
-Candidate Selection (XGBoost, depth=4, threshold=0.6)
-↓
-Backtest Pipeline (Backtrader)
-↓
-Metrics & Equity Comparison
+## Architecture
 
-## Execution
+```mermaid
+flowchart TD
+    B[Binance hourly market data] --> I[Python ingestion: incremental + gap backfill]
+    I --> R[Bronze: partitioned Parquet]
+    R --> S[Silver: DuckDB validation and normalization]
+    S --> G[Gold: SQL features and forward-return labels]
+    G --> W[Expanding-window validation: 3 models]
+    W --> C[Robustness grid and candidate selection]
+    C --> BT[Backtrader: ML strategy and baselines]
+    G --> BT
+    BT --> O[Metrics and equity comparison]
+```
+
+- **Data engineering:** Incremental ingestion using watermarks; isolated range reprocessing preserves records outside the requested range. Automated checks cover duplicates, missing intervals, schema, and price/volume consistency.
+- **Machine learning:** Six rolling market features with a three-hour prediction horizon. Logistic regression, Random Forest and XGBoost are compared in expanding training windows with six-month test windows. Feature construction excludes forward returns; robustness analysis tests thresholds and model depth.
+- **Backtesting:** The selected model is evaluated against an EMA strategy and buy-and-hold using Backtrader, transaction costs, slippage, configurable sizing and consistent performance metrics.
+- **Maintainability:** Modular Python pipelines, SQL transformations, versioned YAML configuration, and 73 automated tests with GitHub Actions CI.
+
+The [system architecture](docs/ARCHITECTURE.md) explains the storage, ingestion and validation decisions in more detail.
+
+## Research output
+
+The 24-configuration robustness experiment selected XGBoost (depth 4 and probability threshold 0.6). The default backtest uses 0.18% commission and 0.05% slippage per side. The comparison quantifies how execution costs and position sizing affect strategy performance, illustrating why predictive performance must be evaluated alongside realistic market execution.
+
+| Result | Artifact |
+| --- | --- |
+| Model comparison | [CSV](models/results/model_comparison_v1.csv) |
+| Walk-forward metrics | [XGBoost window results](models/results/walkforward_xgb.csv) |
+| Robustness study | [CSV](models/results/robustness_v1.csv) |
+| Selected candidate | [JSON](models/results/candidate_v1.json) |
+| Cost-aware strategy comparison | [Metrics](backtests/v1/results/comparison_v1.csv) · [Equity chart](backtests/v1/results/equity_comparison_v1.png) |
+
+## Run locally
+
+Python 3.10 is the version used by CI. From the repository root:
+
 ```bash
-# Pipeline 1: Data ingestion and transformation
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
+
+The tests run on local fixtures; no exchange credentials or live trading are required. To inspect the original frozen run without fetching market data, start with the linked CSVs and chart above.
+
+For a new experiment, use a separate checkout: these pipelines regenerate the saved research and backtest outputs. Ingestion fetches through the latest available interval, so a new run may differ from the documented historical snapshot. From a clean checkout, run the pipelines in order:
+
+```bash
+mkdir -p storage/silver
 python -m orchestration.pipeline
-
-# Pipeline 2: Research (walk-forward + model selection)
 python -m models.research.research_pipeline
-
-# Pipeline 3: Backtest (ML + baselines + metrics)
 python -m backtests.v1.backtest_pipeline
 ```
 
-Each pipeline supports partial execution with `--stage <stage_name>`.
+The Gold dataset is immutable by design: a second full data build in the same checkout stops if the Gold parquet already exists. Use a separate clean checkout for a new dataset build.
 
-## v1 Configuration
+Each entry point supports `--help` and execution from a specified `--stage`. Dataset files are generated under `storage/`; configuration is in [`config/v1.yaml`](config/v1.yaml).
 
-| Parameter              | Value                    |
-|------------------------|--------------------------|
-| Asset                  | BTC/USDT                 |
-| Timeframe              | 1H                       |
-| Historical Range       | 2019-01-01 → 2026-03-03  |
-| Label Horizon          | t+3 (3 hours)            |
-| Mode                   | Long / Flat              |
-| Initial Training       | 2 years                  |
-| Test Window            | 6 months                 |
-| OOS Windows            | 10                       |
-| Selected Model         | XGBoost (depth=4, threshold=0.6) |
-| Commission per side    | 0.18%                    |
-| Slippage per side      | 0.05%                    |
-| Initial Capital        | $100,000                 |
-| Risk Fraction          | 1.0 (all-in)            |
+## Repository map
 
-Full configuration: `config/v1.yaml`
-
-## v1 Results
-
-| Metric          | ML Strategy | EMA Baseline | Buy & Hold |
-|-----------------|-------------|--------------|------------|
-| Final Value     | $9,995      | $9,998       | $232,964   |
-| CAGR            | -36.9%      | -35.9%       | +17.8%     |
-| Sharpe          | -2.32       | -1.25        | 0.57       |
-| Max Drawdown    | 90.6%       | 93.0%        | 77.1%      |
-| Total Trades    | 665         | 382          | —          |
-| Win Rate        | 45.9%       | 22.0%        | —          |
-| Profit Factor   | 0.557       | 0.717        | —          |
-
-Both ML and EMA touched minimum capital ($10k) before end of 2022.
-Buy & Hold remained active for the full OOS period (2021-2026).
-
-## Features (Gold v1)
-
-1. `return_1h` — 1-hour price return
-2. `return_3h` — 3-hour rolling return
-3. `return_12h` — 12-hour rolling return
-4. `volatility_12h` — 12-hour rolling volatility
-5. `ma20_distance` — Distance to 20-period moving average
-6. `volume_zscore` — 20-hour volume z-score
-
-## Key Design Decisions
-
-- **Config-driven**: All parameters in `config/v1.yaml`, no hardcoded values
-- **Medallion architecture**: Bronze/Silver/Gold with immutable Gold
-- **Walk-forward validation**: Expanding window, retraining each period
-- **Unified metrics**: Custom Sharpe (daily returns × √365) across all strategies
-- **Anti-leakage**: `future_return` never used as feature; LAG-based features only
-
-## Future Extensions (v2)
-
-- Magnitude-filtered label (`future_return_6h > 0.0075`)
-- Additional features (`return_24h`, etc.)
-- Reduced risk fraction
-- Multi-asset expansion
-
-## Tech Stack
-
-Python, Backtrader, XGBoost, DuckDB, Pandas, scikit-learn
-
-## Project Structure
-
-```
-config/              # v1.yaml, config_loader.py
-ingestion/           # API client, market data, audit
-transformations/     # Silver/Gold SQL models
-orchestration/       # Pipeline stages
-models/              # Walk-forward, robustness, candidate selection
-strategies/          # ML strategy (Backtrader)
-backtests/v1/        # ML backtest, EMA/B&H baselines, metrics
-storage/             # Bronze/Silver/Gold parquet files
-tests/               # 73 tests covering critical paths
-docs/                # Specifications, data freeze, risk policy
+```text
+config/          # Versioned system configuration
+ingestion/       # API, incremental loads, audit, gap and range recovery
+transformations/ # DuckDB SQL for raw, Silver and Gold layers
+orchestration/   # Data and model pipeline stages
+models/          # Walk-forward evaluation, selection and robustness
+strategies/      # ML trading strategy
+backtests/v1/    # Event-driven evaluation and saved results
+tests/           # Data, model and backtest test suites
+docs/            # Architectural and methodological decisions
 ```
