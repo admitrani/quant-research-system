@@ -83,6 +83,7 @@ def get_exit_threshold():
 
 def get_backtest_start():
 
-    config = load_config()
+    from models.walkforward.walkforward_runner import load_gold_dataset, get_research_windows
 
-    return config["system"]["validation"]["backtest_start"]
+    _, evaluation = get_research_windows(load_gold_dataset())
+    return evaluation[0]["test_start"]

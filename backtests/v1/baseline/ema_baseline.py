@@ -5,8 +5,9 @@ import numpy as np
 from pathlib import Path
 import matplotlib.pyplot as plt
 
-from models.utils import get_backtest_start, get_execution_costs, get_risk_policy, get_annualization_factor
+from models.utils import get_execution_costs, get_risk_policy, get_annualization_factor
 from config.config_loader import get_gold_path
+from models.walkforward.walkforward_runner import get_research_windows
 
 logger = logging.getLogger(__name__)
 
@@ -89,11 +90,13 @@ def load_data():
     gold_path = get_gold_path()
 
     df = pd.read_parquet(gold_path)
-    backtest_start = get_backtest_start()
 
     df["open_time_utc"] = pd.to_datetime(df["open_time_utc"]).dt.tz_localize(None)
     df.set_index("open_time_utc", inplace=True)
-    df = df[df.index >= backtest_start]
+    df = df.sort_index()
+    _, evaluation = get_research_windows(df)
+    df = df[(df.index >= evaluation[0]["test_start"]) &
+            (df.index < evaluation[-1]["test_end"])]
 
     df = df[["open_price", "high_price", "low_price", "close_price", "volume"]]
     df.columns = ["open", "high", "low", "close", "volume"]

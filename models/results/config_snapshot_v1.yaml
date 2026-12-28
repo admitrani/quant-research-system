@@ -41,7 +41,7 @@ system:
     initial_train_years: 2
     test_months: 6
     retrain_each_window: true
-    backtest_start: "2021-01-01 12:00:00"
+    evaluation_windows: 2 # Latest complete windows reserved for retrospective evaluation
 
   costs:
     broker: ibkr

@@ -35,4 +35,5 @@ def get_candidate_model_config():
         "model": candidate["model"],
         "threshold": config["threshold"],
         "max_depth": config["max_depth"],
+        "validation": candidate.get("validation"),
     }

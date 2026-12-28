@@ -1,27 +1,37 @@
 {
+    "validation": {
+        "selection_windows": 8,
+        "evaluation_windows": 2,
+        "selection_start": "2021-01-01T12:00:00",
+        "evaluation_start": "2025-01-01T12:00:00",
+        "evaluation_end_exclusive": "2026-01-01T12:00:00",
+        "protocol_revision": "purged-selection-v1",
+        "dataset_fingerprint": "d7d6c3a5e89c4b5dbc6d48a6b1065308857fb3c45020aa4ae2ff296fb29943d4",
+        "config_fingerprint": "92687cba7e790809bc78179583199f08bab2226c6ff21a7c44f02868432ce190"
+    },
     "model": "xgb",
     "baseline_config": {
         "threshold": 0.5,
         "max_depth": 4
     },
     "baseline_metrics": {
-        "sharpe": 0.7351423259503584,
-        "equity_multiple": 3.1181172145309892
+        "sharpe": 0.6594536042707935,
+        "equity_multiple": 2.2256366752118333
     },
     "robust_config": {
         "threshold": 0.6,
         "max_depth": 4
     },
     "robust_config_metrics": {
-        "sharpe_global": 1.4969001510148434,
-        "equity_multiple": 4.706382688256998,
-        "mean_sharpe_window": 1.5987643053990317,
-        "std_sharpe_window": 1.6719936791590848,
+        "sharpe_global": 1.619214819311867,
+        "equity_multiple": 4.140922131082669,
+        "mean_sharpe_window": 1.6378358528293324,
+        "std_sharpe_window": 1.5721277533085596,
         "negative_windows": 1
     },
     "robustness_summary": {
-        "mean_sharpe": 1.1369576810888,
-        "best_sharpe": 1.4969001510148434,
+        "mean_sharpe": 1.3131534719982807,
+        "best_sharpe": 1.9569527768691173,
         "configs_tested": 12
     }
 }

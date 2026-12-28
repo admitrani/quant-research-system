@@ -2,7 +2,8 @@ import pandas as pd
 from models.walkforward.walkforward_runner import (
     load_gold_dataset,
     prepare_features_and_target,
-    generate_expanding_windows,
+    get_research_windows,
+    research_provenance,
     split_window,
     scale_window,
 )
@@ -40,11 +41,11 @@ def generate_ml_probabilities():
 
     df = load_gold_dataset()
     X, y = prepare_features_and_target(df)
-    windows = generate_expanding_windows(
-        df,
-        initial_train_years=initial_train_years,
-        test_months=test_months,
-    )
+    selection, windows = get_research_windows(df, config)
+    if candidate.get("validation") != research_provenance(df, config):
+        raise ValueError("Candidate validation split is missing or stale; rerun research first.")
+    # The selected hyperparameters are fixed before these later windows.
+    # The model may retrain on labels from the previous evaluation window as they mature.
 
     logger.info(f"Walk-forward windows: {len(windows)}")
 

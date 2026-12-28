@@ -1,5 +1,7 @@
 # ML Strategy Backtest (v1)
 
+> **Historical v1 research notes:** These notes describe the original experiment, including its original figures and design. The current audited protocol is documented in [Validation revision](validation_revision.md). The original [code and result snapshot](https://github.com/admitrani/quant-research-system/tree/02dce8e64c8619dc126ef08e8d09f990d6b6ddd5) remains available; do not treat the historical metrics as outputs of the current implementation.
+
 ## Overview
 
 This document describes the ML strategy backtest — the final evaluation of the selected

@@ -158,3 +158,34 @@ def test_compute_daily_sharpe_zero_std():
     sharpe = compute_daily_sharpe(returns, dates)
     
     assert np.isnan(sharpe)
+
+
+def test_purge_forward_labels_with_timestamp_gaps():
+    # Three observed bars can span much more than three clock hours.
+    index = pd.to_datetime(["2021-01-01 00:00", "2021-01-01 01:00",
+                            "2021-01-01 02:00", "2021-01-01 10:00",
+                            "2021-01-01 11:00", "2021-01-01 12:00",
+                            "2021-01-01 20:00", "2021-01-01 21:00",
+                            "2021-01-01 22:00", "2021-01-01 23:00"])
+    X = pd.DataFrame({"feature": np.arange(len(index))}, index=index)
+    y = pd.Series(np.arange(len(index)) % 2, index=index)
+    window = {"train_start": index[0], "train_end": index[6],
+              "test_start": index[6], "test_end": index[-1]}
+    X_train, _, X_test, _ = split_window(X, y, window)
+    assert X_train.index.equals(index[:3])
+    assert X_test.index.equals(index[6:-1])
+
+
+def test_selection_labels_do_not_reach_reserved_period():
+    from models.walkforward.walkforward_runner import get_research_windows
+    df = create_mock_dataset()
+    X, y = prepare_features_and_target(df)
+    selection, evaluation = get_research_windows(df)
+    cutoff = evaluation[0]["test_start"]
+    label_end = X.index.to_series().shift(-3)
+    assert selection[-1]["test_end"] == cutoff
+    for window in selection:
+        X_train, _, X_test, _ = split_window(X, y, window, selection_end=cutoff)
+        assert (label_end.loc[X_train.index] < window["test_start"]).all()
+        assert (label_end.loc[X_test.index] < cutoff).all()
+    assert all(w["test_start"] >= cutoff for w in evaluation)

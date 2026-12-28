@@ -3,7 +3,7 @@ import numpy as np
 import logging
 from pathlib import Path
 
-from models.walkforward.walkforward_runner import load_gold_dataset, prepare_features_and_target, generate_expanding_windows, prepare_walkforward_windows, run_walkforward_for_model
+from models.walkforward.walkforward_runner import load_gold_dataset, prepare_features_and_target, get_research_windows, research_provenance, prepare_walkforward_windows, run_walkforward_for_model
 from models.metrics import compute_daily_sharpe
 from models.utils import get_annualization_factor, get_baseline_model_config
 from config.config_loader import load_config
@@ -61,11 +61,11 @@ def main():
     logger.info(f"Number of features: {len(X.columns)}")
 
     logger.info("Generating walk-forward windows...")
-    windows = generate_expanding_windows(df, initial_train_years=initial_train_years, test_months=test_months,)
+    windows, evaluation = get_research_windows(df, config)
     logger.info(f"Walk-forward windows generated: {len(windows)}")
 
     logger.info("Preparing scaled windows...")
-    prepared_windows = prepare_walkforward_windows(X, y, windows, df)
+    prepared_windows = prepare_walkforward_windows(X, y, windows, df, selection_end=evaluation[0]["test_start"])
 
     results = []
 
@@ -92,6 +92,8 @@ def main():
         results.append(metrics)
 
     results_df = pd.DataFrame(results)
+    for key, value in research_provenance(df, config).items():
+        results_df[key] = value
     results_df = results_df.sort_values("sharpe_global", ascending=False)
 
     print("\nMODEL COMPARISON\n")

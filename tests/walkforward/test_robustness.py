@@ -30,3 +30,26 @@ def test_robustness_single_config_output():
     assert "model" in result
     assert "sharpe_global" in result
     assert "final_equity_multiple" in result
+
+
+def test_depth_grid_reuses_fitted_probabilities(monkeypatch):
+    from models.robustness import robustness_runner
+    calls = []
+    probabilities = [np.array([0.55, 0.65])]
+
+    def predict(*args):
+        calls.append("fit")
+        return probabilities
+
+    def score(*args, probabilities=None):
+        assert probabilities is not None
+        calls.append("score")
+        return {"threshold": args[2]}
+
+    monkeypatch.setattr(robustness_runner, "predict_walkforward", predict)
+    monkeypatch.setattr(robustness_runner, "run_single_config", score)
+    results = robustness_runner.run_depth_configs(
+        "rf", 4, [0.5, 0.6], [], None, 8760
+    )
+    assert calls == ["fit", "score", "score"]
+    assert results == [{"threshold": 0.5}, {"threshold": 0.6}]
