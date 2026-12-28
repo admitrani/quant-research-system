@@ -13,6 +13,6 @@ def plot_equity_curve(equity):
 
     output_path = Path(__file__).parent / "results"
     output_path.mkdir(exist_ok=True)
-    plt.savefig(output_path / "equity_ml_v1.png")
+    plt.savefig(output_path / "equity_ML_v1.png")
     plt.close()
     

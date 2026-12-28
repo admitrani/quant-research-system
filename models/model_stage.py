@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 import logging
 from scipy.stats import linregress
-from models.walkforward.walkforward_runner import (load_gold_dataset, prepare_features_and_target, prepare_walkforward_windows, generate_expanding_windows, run_walkforward_for_model)
+from models.walkforward.walkforward_runner import (load_gold_dataset, prepare_features_and_target, prepare_walkforward_windows, get_research_windows, run_walkforward_for_model)
 from config.config_loader import load_config
 from models.utils import get_annualization_factor
 from models.metrics import compute_daily_sharpe
@@ -27,11 +27,11 @@ def run_full_walkforward_experiment():
     logger.info(f"Total rows: {len(df)}")
 
     X, y = prepare_features_and_target(df)
-    windows = generate_expanding_windows(df, initial_train_years=initial_train_years, test_months=test_months)
+    windows, evaluation = get_research_windows(df, config)
     logger.info(f"Total windows generated: {len(windows)}")
 
     summary_rows = []
-    prepared_windows = prepare_walkforward_windows(X, y, windows, df)
+    prepared_windows = prepare_walkforward_windows(X, y, windows, df, selection_end=evaluation[0]["test_start"])
 
     for model_name in models:
 

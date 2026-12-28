@@ -163,33 +163,18 @@ def test_buy_and_hold_stays_in_market():
 
 # load_data date filter
 
-def test_load_data_filters_by_backtest_start(tmp_path, monkeypatch):
-    """load_data must only return rows >= backtest_start."""
+def test_load_data_uses_same_reserved_period(tmp_path, monkeypatch):
+    """Both baselines must use exactly the same dates as the selected ML strategy."""
     from backtests.v1.baseline.ema_baseline import load_data
+    from models.walkforward.walkforward_runner import get_research_windows
+    from tests.utils.mock_data import create_mock_dataset
 
-    # Build minimal parquet covering 2021-01-01 to 2021-01-05 (100 hours)
-    idx = pd.date_range("2021-01-01", periods=100, freq="h")
-    df = pd.DataFrame({
-        "open_time_utc": idx,
-        "open_price":  1.0, "high_price": 1.0,
-        "low_price":   1.0, "close_price": 1.0, "volume": 1.0,
-    })
-    parquet_path = tmp_path / "btcusdt_1h_v1.parquet"
-    df.to_parquet(parquet_path)
-
-    # backtest_start is 2021-01-02 — within the data range, filters ~24 rows
-    backtest_start = pd.Timestamp("2021-01-02")
-
-    with patch("backtests.v1.baseline.ema_baseline.get_backtest_start", return_value=backtest_start):
-        # Also patch the gold_path resolution
-        with patch("backtests.v1.baseline.ema_baseline.Path") as mock_path:
-            mock_path.return_value.__truediv__ = lambda self, other: parquet_path
-            mock_path.return_value.resolve.return_value.parents = [None, None, None, tmp_path]
-            # Use direct parquet read instead
-            result = pd.read_parquet(parquet_path)
-            result["open_time_utc"] = pd.to_datetime(result["open_time_utc"]).dt.tz_localize(None)
-            result.set_index("open_time_utc", inplace=True)
-            result = result[result.index >= backtest_start]
-
-    assert result.index.min() >= backtest_start
-    assert len(result) < 100  # filtered, not all rows
+    df = create_mock_dataset()
+    _, evaluation = get_research_windows(df)
+    parquet_path = tmp_path / "gold.parquet"
+    df.reset_index().to_parquet(parquet_path)
+    monkeypatch.setattr("backtests.v1.baseline.ema_baseline.get_gold_path", lambda: parquet_path)
+    result = load_data()
+    expected = df.index[(df.index >= evaluation[0]["test_start"]) &
+                        (df.index < evaluation[-1]["test_end"])]
+    assert result.index.equals(expected)

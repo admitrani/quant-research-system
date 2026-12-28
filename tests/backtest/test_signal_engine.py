@@ -6,6 +6,8 @@ from tests.utils.mock_data import create_mock_dataset
 from models.walkforward.walkforward_runner import (
     prepare_features_and_target,
     generate_expanding_windows,
+    get_research_windows,
+    research_provenance,
     split_window,
     scale_window,
 )
@@ -120,9 +122,10 @@ def test_signal_engine_returns_candidate_alongside_df():
     signal_engine.generate_ml_probabilities() must return (df, candidate)
     so run_backtest.py does not need a second call to get_candidate_model_config.
     """
-    mock_candidate = {"model": "xgb", "threshold": 0.6, "max_depth": 4}
     mock_df = create_mock_dataset()
-    mock_df["ml_prob"] = 0.5
+    selection, evaluation = get_research_windows(mock_df)
+    mock_candidate = {"model": "xgb", "threshold": 0.6, "max_depth": 4,
+                      "validation": research_provenance(mock_df)}
 
     with patch(
         "backtests.v1.ml.signal_engine.get_candidate_model_config",
@@ -140,4 +143,19 @@ def test_signal_engine_returns_candidate_alongside_df():
     df_out, candidate = result
     assert "ml_prob" in df_out.columns
     assert candidate["model"] == "xgb"
-    
+    assert df_out.index.min() >= evaluation[0]["test_start"]
+    assert df_out.index.max() < evaluation[-1]["test_end"]
+
+
+def test_signal_engine_rejects_stale_candidate(monkeypatch):
+    import pytest
+    from backtests.v1.ml import signal_engine
+
+    df = create_mock_dataset()
+    monkeypatch.setattr(signal_engine, "load_gold_dataset", lambda: df)
+    monkeypatch.setattr(signal_engine, "get_candidate_model_config", lambda: {
+        "model": "xgb", "max_depth": 4, "threshold": 0.6,
+        "validation": {"evaluation_start": "2020-01-01T00:00:00"},
+    })
+    with pytest.raises(ValueError, match="missing or stale"):
+        signal_engine.generate_ml_probabilities()

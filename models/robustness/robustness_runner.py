@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 from joblib import Parallel, delayed
 
-from models.walkforward.walkforward_runner import load_gold_dataset, prepare_features_and_target, generate_expanding_windows, prepare_walkforward_windows, run_walkforward_for_model
+from models.walkforward.walkforward_runner import load_gold_dataset, prepare_features_and_target, get_research_windows, research_provenance, prepare_walkforward_windows, run_walkforward_for_model, predict_walkforward
 from config.config_loader import load_config
 from models.utils import get_annualization_factor
 from models.metrics import compute_daily_sharpe
@@ -19,7 +19,8 @@ def run_single_config(
     threshold,
     prepared_windows,
     df,
-    annualization_factor
+    annualization_factor,
+    probabilities=None,
 ):
 
     wf_results, equity_curve, returns, oos_dates = run_walkforward_for_model(
@@ -29,6 +30,7 @@ def run_single_config(
         max_depth=depth,
         annualization_factor=annualization_factor,
         save_results=False,
+        probabilities=probabilities,
     )
 
     sharpe_global = compute_daily_sharpe(returns, oos_dates)
@@ -45,6 +47,17 @@ def run_single_config(
         "std_sharpe_window": 0.0 if no_trades else wf_results["sharpe"].std(),
         "negative_windows": int((wf_results["sharpe"] < 0).sum()),
     }
+
+
+def run_depth_configs(model_name, depth, thresholds, prepared_windows, df, annualization_factor):
+    probabilities = predict_walkforward(prepared_windows, model_name, depth)
+    return [
+        run_single_config(
+            model_name, depth, threshold, prepared_windows, df,
+            annualization_factor, probabilities=probabilities
+        )
+        for threshold in thresholds
+    ]
 
 
 def run_robustness_experiment():
@@ -66,36 +79,25 @@ def run_robustness_experiment():
 
     df = load_gold_dataset()
     X, y = prepare_features_and_target(df)
-    windows = generate_expanding_windows(df, initial_train_years=initial_train_years, test_months=test_months)
-    prepared_windows = prepare_walkforward_windows(X, y, windows, df)
+    windows, evaluation = get_research_windows(df, config)
+    prepared_windows = prepare_walkforward_windows(X, y, windows, df, selection_end=evaluation[0]["test_start"])
 
-    jobs = []
-
-    for model_name in ["rf", "xgb"]:
-        
-        logger.info(f"Preparing robustness jobs for {model_name}")
-
-        depths = rf_depths if model_name == "rf" else xgb_depths
-
-        for depth in depths:
-            for threshold in threshold_grid:
-                
-                jobs.append(
-                    delayed(run_single_config)(
-                        model_name,
-                        depth,
-                        threshold,
-                        prepared_windows,
-                        df,
-                        annualization_factor
-                    )
-                )
-
-    logger.info(f"Total robustness configs: {len(jobs)}")
-    logger.info(f"Running {len(jobs)} robustness configurations in parallel")
-    results = Parallel(n_jobs=4, backend="loky")(jobs)
+    # All thresholds for one depth share the same fitted models.
+    # Parallelize across six model/depth jobs, not 24 repeated fits.
+    jobs = [
+        delayed(run_depth_configs)(
+            model, depth, threshold_grid, prepared_windows, df, annualization_factor
+        )
+        for model, depths in [("rf", rf_depths), ("xgb", xgb_depths)]
+        for depth in depths
+    ]
+    logger.info("Evaluating 24 configurations across 6 model/depth jobs")
+    batches = Parallel(n_jobs=2, backend="loky")(jobs)
+    results = [row for batch in batches for row in batch]
 
     results_df = pd.DataFrame(results)
+    for key, value in research_provenance(df, config).items():
+        results_df[key] = value
 
     top_configs = results_df.sort_values("sharpe_global", ascending=False, na_position="last").head(3)
     logger.info("Top 3 robustness configurations:\n%s", top_configs.to_string())

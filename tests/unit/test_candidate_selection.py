@@ -42,3 +42,15 @@ def test_select_robust_config_returns_valid_config():
 
     assert "max_depth" in config
     assert "threshold" in config
+
+
+def test_candidate_rejects_stale_selection_artifacts():
+    import pytest
+    from models.model_selection.candidate_selection import validate_result_provenance
+
+    expected = {"protocol_revision": "purged-selection-v1", "dataset_fingerprint": "abc"}
+    validate_result_provenance(pd.DataFrame([expected, expected]), expected)
+    with pytest.raises(ValueError, match="missing or stale"):
+        validate_result_provenance(pd.DataFrame([{"model": "rf"}]), expected)
+    with pytest.raises(ValueError, match="missing or stale"):
+        validate_result_provenance(pd.DataFrame([expected, {**expected, "dataset_fingerprint": "old"}]), expected)

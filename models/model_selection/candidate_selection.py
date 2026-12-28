@@ -4,6 +4,7 @@ import logging
 import json
 
 from models.utils import get_baseline_model_config
+from models.walkforward.walkforward_runner import load_gold_dataset, research_provenance
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,19 @@ def load_results():
     baseline_df = pd.read_csv(results_path / "model_comparison_v1.csv")
     robustness_df = pd.read_csv(results_path / "robustness_v1.csv")
 
-    return baseline_df, robustness_df
+    provenance = research_provenance(load_gold_dataset())
+    validate_result_provenance(baseline_df, provenance)
+    validate_result_provenance(robustness_df, provenance)
+    # Strip provenance before merging/scoring (avoids overlapping columns).
+    return baseline_df.drop(columns=list(provenance)), robustness_df.drop(columns=list(provenance))
+
+
+def validate_result_provenance(results, expected):
+    if results.empty or any(
+        key not in results or not results[key].eq(value).all()
+        for key, value in expected.items()
+    ):
+        raise ValueError("Selection results are missing or stale; rerun metrics and robustness.")
 
 
 def compute_robustness_summary(robustness_df):
@@ -110,6 +123,7 @@ def save_candidate(candidate, robust_config):
     output_path = results_path / "candidate_v1.json"
 
     data = {
+        "validation": research_provenance(load_gold_dataset()),
         "model": candidate["model"],
 
         "baseline_config": {

@@ -8,10 +8,10 @@ def load_backtest_dataset():
     """
     Load the complete Gold v1 dataset for backtesting.
     
-    Returns the full dataset from 2019 without filtering by backtest_start.
+    Returns the full dataset from 2019 before evaluation filtering.
     Temporal filtering occurs implicitly downstream when signal_engine.py
     calls dropna(subset=["ml_prob"]) — only rows with ML predictions
-    (i.e., OOS windows starting from backtest_start) are retained.
+    (the later evaluation windows) are retained.
     
     Returns
     -------
