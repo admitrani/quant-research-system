@@ -62,9 +62,9 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
-The tests run on local fixtures; no exchange credentials or live trading are required. To inspect the original frozen run without fetching market data, start with the linked CSVs and chart above.
+The tests run on local fixtures. The linked CSVs and equity chart document the original frozen research run and are ready to inspect.
 
-For a new experiment, use a separate checkout: these pipelines regenerate the saved research and backtest outputs. Ingestion fetches through the latest available interval, so a new run may differ from the documented historical snapshot. From a clean checkout, run the pipelines in order:
+To run a new experiment on current market data, use a fresh checkout and execute the pipeline stages in order:
 
 ```bash
 mkdir -p storage/silver
@@ -73,7 +73,7 @@ python -m models.research.research_pipeline
 python -m backtests.v1.backtest_pipeline
 ```
 
-The Gold dataset is immutable by design: a second full data build in the same checkout stops if the Gold parquet already exists. Use a separate clean checkout for a new dataset build.
+The Gold dataset is immutable to preserve reproducible experiments. Start each new full build in a clean checkout.
 
 Each entry point supports `--help` and execution from a specified `--stage`. Dataset files are generated under `storage/`; configuration is in [`config/v1.yaml`](config/v1.yaml).
 
